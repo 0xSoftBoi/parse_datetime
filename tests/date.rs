@@ -15,6 +15,39 @@ use common::{check_absolute, check_relative};
 // Documentation for the date format can be found at:
 // https://www.gnu.org/software/coreutils/manual/html_node/Calendar-date-items.html
 
+// A bare number after a date without a year is an hour or a year. The expected
+// results are from GNU date.
+#[rstest]
+#[case::one_digit_is_hour("1/2 1", "2026-01-02 01:00:00+00:00")]
+#[case::two_digits_are_hour("1/2 10", "2026-01-02 10:00:00+00:00")]
+#[case::hour_then_zone("1/2 10 utc", "2026-01-02 10:00:00+00:00")]
+#[case::hour_then_relative("1/2 10 1 day", "2026-01-03 10:00:00+00:00")]
+#[case::hour_then_year("1/2 10 2024", "2024-01-02 10:00:00+00:00")]
+#[case::hour_then_two_digit_year("1/2 10 11", "2011-01-02 10:00:00+00:00")]
+#[case::hour_after_weekday("5 jan mon 10", "2026-01-05 10:00:00+00:00")]
+#[case::three_digits_are_year("1/2 100", "0100-01-02 00:00:00+00:00")]
+#[case::four_digits_are_year("1/2 2024", "2024-01-02 00:00:00+00:00")]
+#[case::two_digits_after_time_are_year("1/2 10:00 24", "2024-01-02 10:00:00+00:00")]
+#[case::two_digits_after_earlier_time_are_year("10:00 1/2 24", "2024-01-02 10:00:00+00:00")]
+#[case::time_after_relative("1/2 1 day 2024", "2026-01-03 20:24:00+00:00")]
+#[case::time_after_earlier_relative("1 day 1/2 2024", "2026-01-03 20:24:00+00:00")]
+fn test_number_after_date_without_year(#[case] input: &str, #[case] expected: &str) {
+    let base = "2026-06-15 12:34:56"
+        .parse::<DateTime>()
+        .unwrap()
+        .to_zoned_datetime(TimeZone::UTC)
+        .unwrap();
+    check_relative(base, input, expected);
+}
+
+#[rstest]
+#[case::hour_out_of_range("1/2 24")]
+#[case::hour_far_out_of_range("1/2 99")]
+#[case::second_time_after_relative("1/2 10:00 1 day 2024")]
+fn test_number_after_date_without_year_invalid(#[case] input: &str) {
+    assert!(parse_datetime::parse_datetime(input).is_err(), "{input}");
+}
+
 #[rstest]
 #[case::iso8601("2022-11-14", "2022-11-14 00:00:00+00:00")]
 #[case::short_year_22("22-11-14", "2022-11-14 00:00:00+00:00")]
