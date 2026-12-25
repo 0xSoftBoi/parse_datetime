@@ -25,7 +25,7 @@
 //! >    If neither a time zone item nor a time zone correction is supplied,
 //! > timestamps are interpreted using the rules of the default time zone.
 
-use std::fmt::Display;
+use std::{borrow::Cow, fmt::Display};
 
 use winnow::{
     combinator::{alt, peek},
@@ -231,10 +231,30 @@ pub(super) fn timezone_offset(input: &mut &str) -> ModalResult<Offset> {
     result
 }
 
+/// Parse the letters of a timezone name.
+///
+/// Like GNU, ignore periods after the first letter: "U.T.C." and "utc." are
+/// "utc". This does not apply to a military letter, so "z." is rejected.
+fn timezone_name<'a>(input: &mut &'a str) -> ModalResult<Cow<'a, str>> {
+    s((
+        one_of(AsChar::is_alpha),
+        take_while(0.., |c: char| c.is_alpha() || c == '.'),
+    )
+        .take())
+    .verify_map(|word: &'a str| {
+        if !word.contains('.') {
+            return Some(Cow::Borrowed(word));
+        }
+        let name = word.replace('.', "");
+        (name.len() > 1).then_some(Cow::Owned(name))
+    })
+    .parse_next(input)
+}
+
 /// Parse a timezone by name, with an optional numeric offset appended.
 fn timezone_name_offset(input: &mut &str) -> ModalResult<Offset> {
-    let nextword = s(take_while(1..=MAX_TZ_SIZE, AsChar::is_alpha)).parse_next(input)?;
-    let (tz, takes_dst) = timezone_name_to_offset(nextword)?;
+    let name = timezone_name.parse_next(input)?;
+    let (tz, takes_dst) = timezone_name_to_offset(&name)?;
 
     // A standard time zone followed by the word DST is its daylight saving
     // time zone, one hour ahead: "EST DST" is EDT.
@@ -582,6 +602,32 @@ mod tests {
                 timezone_name_offset(&mut s).is_err() || !s.is_empty(),
                 "{input}"
             );
+        }
+    }
+
+    #[test]
+    fn timezone_name_with_periods() {
+        for (input, expected, rest) in [
+            ("u.t.c.", off(false, 0, 0), ""),
+            ("utc.", off(false, 0, 0), ""),
+            ("u.t", off(false, 0, 0), ""),
+            ("e.s.t.", off(true, 5, 0), ""),
+            ("c.e.s.t.", off(false, 2, 0), ""),
+            ("e.s.t. dst", off(true, 4, 0), ""),
+            ("u.t.c.+3", off(false, 3, 0), ""),
+            ("g.m.t. -5", off(true, 5, 0), ""),
+            ("utc.10:00", off(false, 0, 0), "10:00"),
+        ] {
+            let mut s = input;
+            assert_eq!(timezone_name_offset(&mut s).unwrap(), expected, "{input}");
+            assert_eq!(s, rest, "{input}");
+        }
+
+        // GNU rejects a period after a military letter or before the name, and
+        // periods do not make a zone out of another word.
+        for input in ["z.", "a.", "t..", ".utc", "f.o.o"] {
+            let mut s = input;
+            assert!(timezone_name_offset(&mut s).is_err(), "{input}");
         }
     }
 

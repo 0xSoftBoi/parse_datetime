@@ -342,6 +342,9 @@ fn test_embedded_timezone(#[case] input: &str, #[case] expected: &str) {
 #[case::ast("2026-06-15 12:00 AST", "2026-06-15 12:00:00-04:00")]
 #[case::adt("2026-06-15 12:00 ADT", "2026-06-15 12:00:00-03:00")]
 #[case::sst("2026-06-15 12:00 SST", "2026-06-15 12:00:00-12:00")]
+#[case::utc_with_periods("2024-01-02 10:00 U.T.C.", "2024-01-02 10:00:00+00:00")]
+#[case::est_with_periods("2024-01-02 10:00 E.S.T.", "2024-01-02 10:00:00-05:00")]
+#[case::utc_with_trailing_period("2024-01-02 10:00 utc.", "2024-01-02 10:00:00+00:00")]
 fn test_zone_abbreviation_offsets(#[case] input: &str, #[case] expected: &str) {
     check_absolute(input, expected);
 }
